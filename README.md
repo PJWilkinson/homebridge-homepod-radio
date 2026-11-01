@@ -36,7 +36,7 @@ The main idea is to stream audio to the HomePod or Apple TV using the `pyatv` Ai
 - NodeJS (>=8.9.3) with NPM (>=6.4.1)
 - pyatv (>=0.13) which require python (>= 3.8)
 
-For the HomePod you can specify device MAC address or device name.
+For the HomePod you can specify a device MAC address or a HomeKit device name. Using a HomeKit device name makes the configuration easier to read, but keep in mind that if you ever change the HomeKit device name, this will not propagate backwards to the plugin, so you will need to manually update it here.
 
 ## Usage Example:
 
@@ -51,10 +51,26 @@ Config example:
 {
     "platform": "HomepodRadioPlatform",
     "serialNumber": "20020105:00",
-    "homepodId": "<homepod id or name>",
+    "homepodId": "Living Room Homepod",
     "httpPort": 7654,
     "mediaPath": "/media/homepod",
     "enableVolumeControl": true,
+    "audioFiles": [
+        {
+            "name": "Alert",
+            "fileName": "police.mp3",
+            "volume": 85,
+            "homepodIds": [
+                "Bedroom HomePod",
+                "BB:66:77:88:99:00"
+            ]
+        },
+        {
+            "name": " Podcast",
+            "fileName": "Podcast.mp3",
+            "volume": 40
+        }
+    ],
     "radios": [
         {
             "name": "BBC - Radio 1",
@@ -62,17 +78,21 @@ Config example:
             "artworkUrl": "https://ichef.bbci.co.uk/images/ic/1920x1080/p05d68tx.jpg",
             "autoResume": true,
             "onSwitch": true
-        }
-    ],
-    "audioFiles": [
-        {
-            "name": "Alert",
-            "fileName": "police.mp3",
-            "volume": 85
+            "homepodIds": [
+                "BB:66:77:88:99:00"
+            ]
         }
     ]
 }
 ```
+
+### Selecting HomePods per radio or audio file
+
+The `homepodId` field provides a default HomePod to stream to. However, you can also set `homepodIds` on each `audioFiles` or `radios` entry for finer grain control of where these tracks can be streamed to. These ids will override the default value, but are not required. If no `homepodIds` are specified, the `homepodId` field will act as the fallback destination.
+
+The top-level `homepodId` is the default/fallback HomePod and per-content `homepodIds` override it. If `homepodIds` is omitted, then `homepodId` will be used. An explicit list of ids must be non-empty, contain non-blank strings, and duplicate IDs are used once. A default is optional when every entry specifies its targets.
+
+HTTP playback continues to use the default HomePod and reports an error if no default is configured. Set `httpPort` to `0` to disable it.
 
 ### Radio metadata support
 
@@ -161,6 +181,37 @@ For Whom The Bell Tolls.mp3
 > [!NOTE]
 > Comments starting with `#` and empty lines are ignored.
 
+### Low-latency audio buttons
+
+By default, every audio-file button press starts a fresh `python3` helper that
+imports pyatv and re-establishes the AirPlay connection before any sound plays.
+For short sound effects (door chimes, alerts, ringtones) that startup cost
+dominates the perceived delay.
+
+To avoid it, the plugin keeps a single, long-lived pyatv worker running. The
+worker imports pyatv once and holds the connection open, so button presses skip
+the cold start and play noticeably sooner. This is **on by default** and is only
+started when at least one `audioFiles` entry is configured, so installs without
+audio buttons consume no extra resources.
+
+If you ever want to disable it (and fall back to the original spawn-per-press
+behavior), set `keepConnectionWarm` to `false` in your config:
+
+```
+    "keepConnectionWarm": false
+```
+
+Notes:
+
+- The warm path applies to the HomeKit **audio-file switch accessories**. The
+  webhook (`/play/...`) endpoint is unaffected and continues to use the standard
+  path.
+- If the warm worker is unavailable for any reason, playback automatically falls
+  back to the standard spawn path, so a worker failure never silently breaks a
+  button.
+- The first press after restart may still be slightly slower while the worker
+  finishes its initial warm-up.
+
 ### Webhook for audio file playback
 
 You should use the Homebridge server name (default for Homebridge server is homebridge.local) or IP to invoke playback via URL
@@ -227,7 +278,7 @@ error: externally-managed-environment
 ```
 Then install pyatv with the `break-system-packages` option:
 ```
-pip3 install --break-system-packages
+pip3 install pyatv --break-system-packages
 ```
 Make atvremote available for homebridge:
 ```
@@ -240,7 +291,7 @@ The Homebridge Docker image comes with the latest version of `python` pre-instal
 
 To avoid having to reinstall `pyatv` every time the container is recreated (for example when updating the Homebridge image), Homebridge provides the `startup.sh` script, which is executed after the Docker container is finished starting up. Add the following line to the end of `startup.sh`:
 ```
-pip3 install --break-system-packages
+pip3 install pyatv --break-system-packages
 ```
 You can do this from the command line (using your favorite editor) and finding the script in the Homebridge `config` folder. Alternatively you can edit it from the Homebridge UI, by going to `Settings`, `Startup & Environment`, `Startup Script`. If you edit the script from the UI or after the container has started, you will need to restart the container.
 

@@ -2,7 +2,7 @@
   "name": "@homebridge-plugins/homebridge-homepod-radio",
   "displayName": "Homepod Mini Radio",
   "type": "module",
-  "version": "3.2.7",
+  "version": "3.2.13",
   "description": "Homebridge accessory for streaming radio to Homepod Mini and Apple TV",
   "author": "Petro Kushchak",
   "license": "MIT",
@@ -35,6 +35,7 @@
     "homebridge": "^1.8.0 || ^2.0.0-beta.0"
   },
   "scripts": {
+    "test": "npm run build && node --test tests/*.test.js",
     "lint": "eslint src/**.ts --max-warnings=0",
     "watch": "npm run build && npm link && nodemon",
     "build": "rimraf ./dist && tsc && npm run copy",
@@ -43,11 +44,12 @@
     "prepublishOnly": "npm run lint && npm run build"
   },
   "dependencies": {
+    "audio-duration-lite": "^1.0.4",
     "homebridge-lib": "^8.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",
-    "@types/node": "^25.0.2",
+    "@types/node": "^26.0.0",
     "eslint": "^10.0.1",
     "homebridge": "^2.0.0-beta.55",
     "nodemon": "^3.1.9",
